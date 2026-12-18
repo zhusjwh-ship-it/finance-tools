@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>个人理财小工具</title>
+<style>
+:root{--navy:#0f2a44;--blue:#2e75b6;--light:#eaf2f9;--bg:#f5f7fa;--text:#1a1a1a;--muted:#667085;--green:#178a4c;--red:#c0392b;--border:#d7e1ec}
+*{box-sizing:border-box}body{margin:0;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--navy);color:#fff;padding:28px 20px}header h1{margin:0 0 6px;font-size:26px}header p{margin:0;opacity:.85;font-size:14px}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:14px 20px 0;max-width:1080px;margin:auto}
+nav button{border:1px solid var(--border);background:#fff;padding:9px 16px;border-radius:999px;cursor:pointer;font-size:15px;font-family:inherit}
+nav button.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+main{max-width:1080px;margin:auto;padding:16px 20px 40px}
+section{display:none;background:#fff;border:1px solid var(--border);border-radius:14px;padding:22px}
+section.active{display:block}h2{margin:0 0 4px;color:var(--navy);font-size:20px}.sub{color:var(--muted);font-size:13px;margin:0 0 18px;line-height:1.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+label{font-size:13px;color:var(--muted);display:block}input,select{width:100%;margin-top:5px;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:15px;font-family:inherit;background:#fff}
+.btn{margin-top:16px;background:var(--blue);color:#fff;border:0;padding:11px 26px;border-radius:8px;font-size:15px;cursor:pointer;font-family:inherit}
+.btn.secondary{background:#fff;color:var(--blue);border:1px solid var(--blue)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:18px}
+.card{background:var(--light);border-radius:10px;padding:14px}.card .k{font-size:13px;color:var(--muted)}.card .v{font-size:22px;font-weight:700;color:var(--navy);margin-top:4px;word-break:break-all}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px}th{background:var(--navy);color:#fff;padding:9px;text-align:right}th:first-child{text-align:left}
+td{padding:8px 9px;border-bottom:1px solid var(--border);text-align:right}td:first-child{text-align:left}tr:nth-child(even) td{background:#f2f7fc}
+.scroll{max-height:340px;overflow:auto}.note{font-size:13px;color:var(--muted);line-height:1.7;margin-top:14px}
+.bar-row{display:grid;grid-template-columns:90px 1fr 110px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.bar{height:14px;background:var(--light);border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
+.income{color:var(--green)}.expense{color:var(--red)} .del{background:none;border:0;color:var(--red);cursor:pointer;font-family:inherit}
+canvas{width:100%;height:220px;margin-top:16px}
+@media(max-width:640px){section{padding:16px}.card .v{font-size:18px}}
+</style>
+</head>
+<body>
+<header><h1>个人理财小工具</h1><p>零依赖 · 数据只存在你自己的浏览器里 · 计算结果仅供估算，不构成投资或税务建议</p></header>
+<nav>
+<button data-tab="compound" class="active">复利 / 定投</button>
+<button data-tab="mortgage">房贷计算</button>
+<button data-tab="tax">个税估算</button>
+<button data-tab="budget">预算记账</button>
+</nav>
+<main>
+
+<section id="compound" class="active">
+<h2>复利 / 定投计算器</h2>
+<p class="sub">按月复利：每月末投入定投金额，年化收益率折算为月利率。收益率是假设值，实际投资有波动、不保本。</p>
+<div class="grid">
+<label>初始本金（元）<input id="cPrincipal" type="number" value="100000" min="0"></label>
+<label>每月定投（元）<input id="cMonthly" type="number" value="3000" min="0"></label>
+<label>年化收益率（%）<input id="cRate" type="number" value="6" step="0.1"></label>
+<label>投资年限（年）<input id="cYears" type="number" value="10" min="1" max="60"></label>
+</div>
+<button class="btn" onclick="calcCompound()">计算</button>
+<div class="cards" id="cCards"></div>
+<canvas id="cChart" width="1000" height="220"></canvas>
+<div class="scroll"><table id="cTable"></table></div>
+</section>
+
+<section id="mortgage">
+<h2>房贷计算器</h2>
+<p class="sub">等额本息与等额本金对比。利率为年利率，实际以银行合同为准；提前还款、LPR 调整未纳入。</p>
+<div class="grid">
+<label>贷款金额（元）<input id="mLoan" type="number" value="1000000" min="0"></label>
+<label>贷款年限（年）<input id="mYears" type="number" value="30" min="1" max="40"></label>
+<label>年利率（%）<input id="mRate" type="number" value="3.5" step="0.01" min="0"></label>
+</div>
+<button class="btn" onclick="calcMortgage()">计算</button>
+<div id="mResult"></div>
+</section>
+
+<section id="tax">
+<h2>个税计算器（综合所得年度汇算估算）</h2>
+<p class="sub">口径：中国居民个人综合所得年度汇算。应纳税所得额 = 综合所得收入额 − 60,000 元基本减除费用 − 专项扣除（社保公积金个人部分）− 专项附加扣除 − 其他扣除。税率 3%–45% 七级累进。仅供估算，实际以税务机关汇算为准；经营所得、利息股息等分类所得不在此列。</p>
+<div class="grid">
+<label>全年综合所得收入额（元）<input id="tIncome" type="number" value="300000" min="0"></label>
+<label>专项扣除：社保公积金个人部分（元/年）<input id="tSocial" type="number" value="36000" min="0"></label>
+<label>专项附加扣除合计（元/年，自填）<input id="tSpecial" type="number" value="24000" min="0"></label>
+<label>其他扣除（元/年，如个人养老金等）<input id="tOther" type="number" value="0" min="0"></label>
+<label>已预缴税额（元，可选）<input id="tPrepaid" type="number" value="0" min="0"></label>
+</div>
+<p class="note">专项附加扣除参考（自填时对照）：子女教育 2,000 元/月/孩、3 岁以下婴幼儿照护 2,000 元/月/孩、赡养老人最高 3,000 元/月、住房贷款利息 1,000 元/月、住房租金 800–1,500 元/月、继续教育 400 元/月、大病医疗据实（限额内）。</p>
+<button class="btn" onclick="calcTax()">计算</button>
+<div class="cards" id="tCards"></div>
+<div id="tDetail"></div>
+</section>
+
+<section id="budget">
+<h2>预算记账</h2>
+<p class="sub">记录保存在浏览器 localStorage，换浏览器或清缓存会丢失，重要数据请定期导出备份。</p>
+<div class="grid">
+<label>类型<select id="bType"><option value="expense">支出</option><option value="income">收入</option></select></label>
+<label>金额（元）<input id="bAmount" type="number" min="0" step="0.01" placeholder="如 128.50"></label>
+<label>分类<select id="bCategory"></select></label>
+<label>日期<input id="bDate" type="date"></label>
+<label>备注<input id="bNote" type="text" placeholder="可选"></label>
+</div>
+<button class="btn" onclick="addEntry()">记一笔</button>
+<button class="btn secondary" onclick="exportCSV()">导出 CSV</button>
+<div class="grid" style="margin-top:18px">
+<label>查看月份<input id="bMonth" type="month" onchange="renderBudget()"></label>
+</div>
+<div class="cards" id="bCards"></div>
+<h3 style="color:var(--navy)">支出分类占比</h3>
+<div id="bBars"></div>
+<div class="scroll"><table id="bTable"></table></div>
+</section>
+
+</main>
+<script>
+"use strict";
+function fmt(n){return "¥" + Number(n).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function num(id){var v=parseFloat(document.getElementById(id).value);return isNaN(v)?0:v;}
+document.querySelectorAll("nav button").forEach(function(b){
+  b.addEventListener("click",function(){
+    document.querySelectorAll("nav button").forEach(function(x){x.classList.remove("active");});
+    document.querySelectorAll("section").forEach(function(x){x.classList.remove("active");});
+    b.classList.add("active");
+    document.getElementById(b.dataset.tab).classList.add("active");
+  });
+});
+
+/* ---------- 复利/定投 ---------- */
+function calcCompound(){
+  var principal=num("cPrincipal"), monthly=num("cMonthly"),
+      rate=num("cRate")/100, years=Math.max(1,Math.round(num("cYears")));
+  var mr=rate/12, balance=principal, rows=[], yearly=[];
+  for(var y=1;y<=years;y++){
+    for(var m=0;m<12;m++){ balance=balance*(1+mr)+monthly; }
+    var contributed=principal+monthly*12*y;
+    rows.push({year:y,contributed:contributed,balance:balance,interest:balance-contributed});
+    yearly.push(balance);
+  }
+  var totalIn=principal+monthly*12*years;
+  document.getElementById("cCards").innerHTML=
+    card("期末总资产",fmt(balance))+card("累计投入",fmt(totalIn))+
+    card("投资收益",fmt(balance-totalIn))+
+    card("收益占比",balance>0?((balance-totalIn)/balance*100).toFixed(1)+"%":"—");
+  var html="<tr><th>年份</th><th>累计投入</th><th>期末资产</th><th>累计收益</th></tr>";
+  rows.forEach(function(r){html+="<tr><td>第 "+r.year+" 年</td><td>"+fmt(r.contributed)+"</td><td>"+fmt(r.balance)+"</td><td>"+fmt(r.interest)+"</td></tr>";});
+  document.getElementById("cTable").innerHTML=html;
+  drawBars("cChart",yearly);
+}
+function card(k,v){return '<div class="card"><div class="k">'+k+'</div><div class="v">'+v+"</div></div>";}
+function drawBars(id,data){
+  var c=document.getElementById(id),ctx=c.getContext("2d");
+  ctx.clearRect(0,0,c.width,c.height);
+  if(!data.length)return;
+  var max=Math.max.apply(null,data),bw=c.width/data.length;
+  ctx.fillStyle="#2e75b6";
+  data.forEach(function(v,i){
+    var h=max>0?(v/max)*(c.height-30):0;
+    ctx.fillRect(i*bw+3,c.height-h,Math.max(2,bw-6),h);
+  });
+  ctx.fillStyle="#667085";ctx.font="13px sans-serif";
+  ctx.fillText("每年末资产（最高 "+fmt(max)+"）",6,16);
+}
+
+/* ---------- 房贷 ---------- */
+function calcMortgage(){
+  var loan=num("mLoan"), years=Math.max(1,Math.round(num("mYears"))), rate=num("mRate")/100;
+  var n=years*12, mr=rate/12;
+  // 等额本息
+  var pmt = mr===0 ? loan/n : loan*mr*Math.pow(1+mr,n)/(Math.pow(1+mr,n)-1);
+  var totalInterestPI=pmt*n-loan;
+  // 等额本金
+  var principalPer=loan/n, bal=loan, totalInterestEP=0, firstEP=0, lastEP=0;
+  for(var i=1;i<=n;i++){
+    var interest=bal*mr, pay=principalPer+interest;
+    if(i===1)firstEP=pay; if(i===n)lastEP=pay;
+    totalInterestEP+=interest; bal-=principalPer;
+  }
+  document.getElementById("mResult").innerHTML=
+   '<div class="cards">'+
+   card("等额本息 · 月供",fmt(pmt))+
+   card("等额本息 · 总利息",fmt(totalInterestPI))+
+   card("等额本金 · 首月月供",fmt(firstEP))+
+   card("等额本金 · 末月月供",fmt(lastEP))+
+   card("等额本金 · 总利息",fmt(totalInterestEP))+
+   card("等额本金少付利息",fmt(totalInterestPI-totalInterestEP))+
+   "</div>"+
+   '<p class="note">等额本金总利息更少，但前期月供更高（首月比等额本息多 '+fmt(firstEP-pmt)+'）。选哪种看现金流压力：前期能扛住选等额本金，想月供平稳选等额本息。还款总额：等额本息 '+fmt(loan+totalInterestPI)+'，等额本金 '+fmt(loan+totalInterestEP)+'。</p>';
+}
+
+/* ---------- 个税 ---------- */
+// 综合所得年度税率表：[上限, 税率, 速算扣除数]
+var TAX_BRACKETS=[
+  [36000,0.03,0],[144000,0.10,2520],[300000,0.20,16920],[420000,0.25,31920],
+  [660000,0.30,52920],[960000,0.35,85920],[Infinity,0.45,181920]
+];
+function calcTax(){
+  var income=num("tIncome"), social=num("tSocial"), special=num("tSpecial"),
+      other=num("tOther"), prepaid=num("tPrepaid");
+  var taxable=Math.max(0,income-60000-social-special-other);
+  var bracket=TAX_BRACKETS[TAX_BRACKETS.length-1];
+  for(var i=0;i<TAX_BRACKETS.length;i++){ if(taxable<=TAX_BRACKETS[i][0]){bracket=TAX_BRACKETS[i];break;} }
+  var tax=taxable*bracket[1]-bracket[2];
+  if(tax<0)tax=0;
+  var diff=tax-prepaid;
+  document.getElementById("tCards").innerHTML=
+    card("应纳税所得额",fmt(taxable))+
+    card("适用税率",(bracket[1]*100)+"%")+
+    card("全年应纳税额",fmt(tax))+
+    card(prepaid>0?(diff>0?"汇算应补税":"汇算应退税"):"平均每月税额",
+         prepaid>0?fmt(Math.abs(diff)):fmt(tax/12));
+  document.getElementById("tDetail").innerHTML=
+    '<p class="note">计算过程：'+fmt(income)+'（收入额）− ¥60,000.00（基本减除）− '+fmt(social)+'（专项扣除）− '+
+    fmt(special)+'（专项附加扣除）− '+fmt(other)+'（其他扣除）= 应纳税所得额 '+fmt(taxable)+
+    '；税额 = '+fmt(taxable)+' × '+(bracket[1]*100)+'% − '+fmt(bracket[2])+'（速算扣除数）= '+fmt(tax)+
+    '。实际税负率（税额/收入额）'+(income>0?(tax/income*100).toFixed(2):"0")+'%。仅供估算。</p>';
+}
+
+/* ---------- 记账 ---------- */
+var CATEGORIES={expense:["餐饮","交通","住房","购物","医疗","教育","娱乐","通讯","其他支出"],
+                income:["工资","奖金","投资收益","其他收入"]};
+var LS_KEY="finance-tools-entries-v1";
+function loadEntries(){ try{return JSON.parse(localStorage.getItem(LS_KEY))||[];}catch(e){return[];} }
+function saveEntries(list){ localStorage.setItem(LS_KEY,JSON.stringify(list)); }
+function refreshCategories(){
+  var type=document.getElementById("bType").value;
+  document.getElementById("bCategory").innerHTML=
+    CATEGORIES[type].map(function(c){return "<option>"+c+"</option>";}).join("");
+}
+document.getElementById("bType").addEventListener("change",refreshCategories);
+function addEntry(){
+  var amount=num("bAmount");
+  if(amount<=0){alert("请输入大于 0 的金额");return;}
+  var date=document.getElementById("bDate").value;
+  if(!date){alert("请选择日期");return;}
+  var list=loadEntries();
+  list.push({id:Date.now(),type:document.getElementById("bType").value,amount:amount,
+    category:document.getElementById("bCategory").value,date:date,
+    note:document.getElementById("bNote").value.trim()});
+  saveEntries(list);
+  document.getElementById("bAmount").value="";document.getElementById("bNote").value="";
+  document.getElementById("bMonth").value=date.slice(0,7);
+  renderBudget();
+}
+function deleteEntry(id){
+  saveEntries(loadEntries().filter(function(e){return e.id!==id;}));
+  renderBudget();
+}
+function renderBudget(){
+  var month=document.getElementById("bMonth").value;
+  var list=loadEntries().filter(function(e){return !month||e.date.slice(0,7)===month;})
+    .sort(function(a,b){return b.date.localeCompare(a.date)||b.id-a.id;});
+  var inc=0,exp=0,byCat={};
+  list.forEach(function(e){
+    if(e.type==="income")inc+=e.amount;
+    else{exp+=e.amount;byCat[e.category]=(byCat[e.category]||0)+e.amount;}
+  });
+  document.getElementById("bCards").innerHTML=
+    card("本月收入",fmt(inc))+card("本月支出",fmt(exp))+
+    card("本月结余",fmt(inc-exp))+
+    card("储蓄率",inc>0?((inc-exp)/inc*100).toFixed(1)+"%":"—");
+  var bars=Object.keys(byCat).sort(function(a,b){return byCat[b]-byCat[a];}).map(function(c){
+    var pct=exp>0?byCat[c]/exp*100:0;
+    return '<div class="bar-row"><span>'+c+'</span><div class="bar"><i style="width:'+pct.toFixed(1)+'%"></i></div><span>'+fmt(byCat[c])+"（"+pct.toFixed(1)+"%）</span></div>";
+  }).join("");
+  document.getElementById("bBars").innerHTML=bars||'<p class="note">本月暂无支出记录。</p>';
+  var html="<tr><th>日期</th><th>分类</th><th>备注</th><th>金额</th><th></th></tr>";
+  list.forEach(function(e){
+    html+="<tr><td>"+e.date+"</td><td>"+e.category+"</td><td style='text-align:left'>"+escapeHtml(e.note)+
+      "</td><td class='"+e.type+"'>"+(e.type==="income"?"+":"−")+fmt(e.amount)+
+      '</td><td><button class="del" onclick="deleteEntry('+e.id+')">删除</button></td></tr>';
+  });
+  document.getElementById("bTable").innerHTML=html;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function exportCSV(){
+  var rows=[["日期","类型","分类","金额","备注"]];
+  loadEntries().sort(function(a,b){return a.date.localeCompare(b.date);}).forEach(function(e){
+    rows.push([e.date,e.type==="income"?"收入":"支出",e.category,e.amount,e.note]);
+  });
+  var csv="﻿"+rows.map(function(r){
+    return r.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"';}).join(",");
+  }).join("\n");
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.download="记账导出.csv";a.click();URL.revokeObjectURL(a.href);
+}
+
+/* ---------- 初始化 ---------- */
+(function init(){
+  var today=new Date(),iso=today.toISOString().slice(0,10);
+  document.getElementById("bDate").value=iso;
+  document.getElementById("bMonth").value=iso.slice(0,7);
+  refreshCategories();renderBudget();
+  calcCompound();calcMortgage();calcTax();
+})();
+</script>
+</body>
+</html>
